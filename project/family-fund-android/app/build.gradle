@@ -1,14 +1,44 @@
 plugins {
     id 'com.android.application'
 }
+
+// امضای نسخه release از فایل keystore.properties در ریشه پروژه خوانده می‌شود
+def keystoreProps = new Properties()
+def ksPropsFile = rootProject.file("keystore.properties")
+if (ksPropsFile.exists()) {
+    keystoreProps.load(new FileInputStream(ksPropsFile))
+}
+
 android {
     namespace 'ir.familyfund.app'
     compileSdk 35
+
     defaultConfig {
         applicationId 'ir.familyfund.app'
         minSdk 23
         targetSdk 35
         versionCode 1
         versionName '1.0.0'
+    }
+
+    signingConfigs {
+        release {
+            if (ksPropsFile.exists()) {
+                storeFile rootProject.file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            shrinkResources false
+            if (ksPropsFile.exists()) {
+                signingConfig signingConfigs.release
+            }
+        }
     }
 }
