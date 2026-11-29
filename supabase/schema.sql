@@ -197,3 +197,40 @@ with check (fund_id = public.current_fund_id() and actor_id = auth.uid());
 -- insert into public.profiles(id, fund_id, role, display_name)
 -- values ('AUTH-USER-UUID', 'FUND-UUID', 'admin', 'مدیر صندوق');
 -- insert into public.fund_settings(fund_id) values ('FUND-UUID');
+
+-- ============================================================
+-- جدول همگام‌سازی وضعیت کامل برنامه (نسخه ۱ - فقط مدیر)
+-- ============================================================
+create table if not exists public.app_state (
+  id uuid primary key default gen_random_uuid(),
+  fund_id uuid not null unique references public.funds(id) on delete cascade,
+  payload jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now()
+);
+create index if not exists idx_app_state_fund on public.app_state(fund_id);
+alter table public.app_state enable row level security;
+drop policy if exists "app_state admin read" on public.app_state;
+create policy "app_state admin read" on public.app_state for select to authenticated
+using (public.is_fund_admin(fund_id));
+drop policy if exists "app_state admin insert" on public.app_state;
+create policy "app_state admin insert" on public.app_state for insert to authenticated
+with check (public.is_fund_admin(fund_id));
+drop policy if exists "app_state admin update" on public.app_state;
+create policy "app_state admin update" on public.app_state for update to authenticated
+using (public.is_fund_admin(fund_id)) with check (public.is_fund_admin(fund_id));
+drop policy if exists "app_state admin delete" on public.app_state;
+create policy "app_state admin delete" on public.app_state for delete to authenticated
+using (public.is_fund_admin(fund_id));
+
+-- ============================================================
+-- راه‌اندازی صندوق و مدیر (فقط یک بار اجرا کنید)
+-- ============================================================
+-- مرحله ۱: در Authentication > Users کاربر مدیر را با ایمیل و رمز بسازید (Auto Confirm فعال).
+-- مرحله ۲: UUID کاربر ساخته‌شده را کپی و در دستور زیر به‌جای AUTH-UUID بگذارید، سپس هر سه دستور را اجرا کنید:
+--
+-- insert into public.funds(name) values ('بانک حقیقی') returning id;
+-- insert into public.profiles(id, fund_id, role, display_name)
+--   values ('AUTH-UUID', (select id from public.funds limit 1), 'admin', 'مدیر');
+-- insert into public.fund_settings(fund_id) values ((select id from public.funds limit 1));
+--
+-- توجه: دستورات فوق باید بدون دو خط تیره ابتدایی اجرا شوند.
